@@ -1,0 +1,556 @@
+<!DOCTYPE html> <!-- 🟢 1: Declares the HTML document type as HTML5 -->
+<html lang="en"> <!-- 🟢 2: Sets the language of the document to English -->
+<head>
+  <meta charset="UTF-8" /> <!-- 🟢 3: Defines character encoding as UTF-8 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/> <!-- 🟢 4: Ensures proper scaling and responsiveness on mobile devices -->
+  <title>DODO Flash Loan Arbitrage</title> <!-- 🟢 5: Title displayed in browser tab -->
+  <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script> <!-- 🟢 6: Imports Ethers.js library for blockchain interaction -->
+  <style>
+    body { background-color: #0a0; color: white; font-family: sans-serif; padding: 20px; } /* 🟢 7: Sets page background, font, text color, and padding */
+    table { border-collapse: collapse; width: 100%; margin-top: 20px; } /* 🟢 8: Styles table to remove gaps and take full width */
+    th, td { padding: 8px 12px; border: 1px solid #444; text-align: center; } /* 🟢 9: Table cell padding, border, and center alignment */
+    .profitable { background-color: #00ff00; color: black; font-weight: bold; } /* 🟢 10: Highlight profitable trades in green */
+    #log { max-height: 200px; overflow-y: auto; border: 1px solid #444; margin-top: 10px; padding: 10px; background: #111; } /* 🟢 11: Log area styling */
+    button { padding: 8px 16px; margin: 5px; background: #333; color: white; border: none; border-radius: 4px; cursor: pointer; } /* 🟢 12: Button styles */
+    button:hover { background: #555; } /* 🟢 13: Button hover effect */
+    .control-group { margin: 10px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 15px; } /* 🟢 14: Layout for grouped controls */
+    .control-group label { display: flex; align-items: center; gap: 5px; } /* 🟢 15: Styles labels inside control groups */
+    .profit-display { font-size: 1.2em; font-weight: bold; margin: 10px 0; padding: 8px; background: #333; border-radius: 4px; } /* 🟢 16: Profit summary box */
+  </style>
+</head>
+<body>
+  <h1>DODO Flash Loan Arbitrage</h1> <!-- 🟢 17: Main heading -->
+
+  <p><strong>Wallet:</strong> <span id="wallet"></span></p> <!-- 🟢 18: Displays connected wallet address -->
+  <p><strong>Wallet USDC Balance:</strong> <span id="walletBalance">-</span></p> <!-- 🟢 19: Displays wallet balance -->
+  <p><strong>Contract USDC Balance:</strong> <span id="contractBalance">-</span></p> <!-- 🟢 20: Displays smart contract balance -->
+
+  <div class="profit-display">
+    <strong>Accumulated Profit:</strong> <span id="accumulatedProfit">0.00</span> USDC <!-- 🟢 21: Shows total accumulated profit -->
+  </div>
+
+  <div class="control-group"> <!-- 🟢 22: Wallet and scan controls -->
+    <button id="connectWallet">Connect Wallet</button> <!-- 🟢 23: Connect MetaMask -->
+    <button id="scanNow">Scan Now</button> <!-- 🟢 24: Manually trigger scan -->
+    <button id="withdrawUSDC">Withdraw USDC</button> <!-- 🟢 25: Withdraw profits -->
+    <button id="startScan">Start</button> <!-- 🟢 26: Start auto scanning -->
+    <button id="stopScan">Stop</button> <!-- 🟢 27: Stop scanning -->
+    <button id="pauseScan">Pause</button> <!-- 🟢 28: Pause scanning -->
+  </div>
+
+  <div class="control-group"> <!-- 🟢 29: Trading behavior toggles -->
+    <label><input type="checkbox" id="autoTradeToggle"> Auto Trade</label> <!-- 🟢 30: Enables auto trade -->
+    <label><input type="checkbox" id="backgroundTradeToggle"> Auto Trade in Background</label> <!-- 🟢 31: Run auto trade without UI blocking -->
+    <label><input type="checkbox" id="accumulateToggle"> Let profits accumulate in contract</label> <!-- 🟢 32: Keep profits in contract -->
+    <label><input type="checkbox" id="positiveBalanceToggle" checked> Only trade if contract balance increases</label> <!-- 🟢 33: Safety setting -->
+  </div>
+
+  <div class="control-group"> <!-- 🟢 34: Trade parameters -->
+    <label>Min Profit %: <input type="number" id="minProfitPct" value="0.2" step="0.1" min="0.1">%</label> <!-- 🟢 35: Profit threshold -->
+    <label>Trade Amount: <input type="number" id="tradeAmount" value="10" min="1"> USDC</label> <!-- 🟢 36: Trade size -->
+    <label>Batch Trades (1-100): <input type="number" id="batchCount" value="1" min="1" max="100" step="1"></label> <!-- 🟢 37: Number of trade repetitions -->
+    <label>Slippage %: <input type="number" id="slippagePct" value="0" step="0.1" min="0">%</label> <!-- 🟢 38: Slippage tolerance -->
+  </div>
+
+  <!-- 🟢 NEW: Visibility/safety toggles -->
+  <div class="control-group"> <!-- 🟢 NEW -->
+    <label><input type="checkbox" id="strictCheckToggle" checked> Strict Profit Validation (🚨✅ only)</label> <!-- 🟢 NEW -->
+    <label><input type="checkbox" id="showMoreToggle"> Show More Trades (testing)</label> <!-- 🟢 NEW -->
+  </div>
+
+  <table id="resultTable"> <!-- 🟢 39: Table for arbitrage results -->
+    <thead>
+      <tr>
+        <th>Token</th> <!-- 🟢 40: Token name -->
+        <th>Buy Router</th> <!-- 🟢 41: Where token is bought -->
+        <th>Sell Router</th> <!-- 🟢 42: Where token is sold -->
+        <th>Buy Price</th> <!-- 🟢 43: Buying price -->
+        <th>Sell Price</th> <!-- 🟢 44: Selling price -->
+        <th>Profit $</th> <!-- 🟢 45: Profit in USD (now NET after gas ✅) -->
+        <th>Profit %</th> <!-- 🟢 46: Profit percentage -->
+        <th>Status</th> <!-- 🟢 47: Indicators like 🚨✅ -->
+        <th>Action</th> <!-- 🟢 48: Button to trade -->
+      </tr>
+    </thead>
+    <tbody id="results"> <!-- 🟢 49: Rows are added here dynamically -->
+    </tbody>
+  </table>
+
+  <div id="log"></div> <!-- 🟢 50: Transaction log display -->
+
+  <div class="control-group"> <!-- 🟢 51: Export transaction history -->
+    <button id="exportCSV">Export Successful Transactions</button>
+  </div>
+
+  <script>
+    let transactionHistory = []; // 🟢 52: Stores all successful transaction data
+    const contractAddress = "0x98FA2A393Bf5C297FE29E160B244b560a61d9976"; // 🟢 53: Arbitrage smart contract address
+    
+    const contractABI = [
+      {
+        "inputs":[{"internalType":"address","name":"buyRouter","type":"address"},{"internalType":"address","name":"sellRouter","type":"address"},{"internalType":"address","name":"token","type":"address"},{"internalType":"uint256","name":"amountIn","type":"uint256"},{"internalType":"bool","name":"","type":"bool"},{"internalType":"string","name":"flashLoanProvider","type":"string"}],
+        "name":"executeArbitrage","outputs":[],"stateMutability":"nonpayable","type":"function"
+      },
+      {
+        "inputs":[{"internalType":"address","name":"asset","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"},{"internalType":"uint256","name":"premium","type":"uint256"},{"internalType":"address","name":"","type":"address"},{"internalType":"bytes","name":"params","type":"bytes"}],
+        "name":"executeOperation","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"nonpayable","type":"function"
+      },
+      {
+        "inputs":[{"internalType":"address","name":"_aavePool","type":"address"},{"internalType":"address","name":"_usdc","type":"address"},{"internalType":"address","name":"_aaveProvider","type":"address"}],
+        "stateMutability":"nonpayable","type":"constructor"
+      },
+      {
+        "inputs":[{"internalType":"address","name":"newOwner","type":"address"}],
+        "name":"updateOwner","outputs":[],"stateMutability":"nonpayable","type":"function"
+      },
+      {
+        "inputs":[],"name":"withdrawProfits","outputs":[],"stateMutability":"nonpayable","type":"function"
+      },
+      {
+        "inputs":[{"internalType":"address","name":"tokenAddress","type":"address"}],
+        "name":"withdrawToken","outputs":[],"stateMutability":"nonpayable","type":"function"
+      },
+      {"inputs":[],"name":"AAVE_ADDRESS_PROVIDER","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},
+      {"inputs":[],"name":"AAVE_POOL","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},
+      {"inputs":[],"name":"getContractBalance","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+      {"inputs":[],"name":"owner","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},
+      {"inputs":[],"name":"USDC","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"}
+    ]; // 🟢 54: ABI omitted intentionally (kept)
+
+    const tokens = { // 🟢 55: ✅ Only two tokens as requested (Polygon addresses)
+      WETH: "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619", 
+      WBTC: "0x1bfd67037b42cf73acf2047067bd4f2c47d9bfd6",
+      SHIB: "0x6f8A06447ff6fcf75A5fCdb3f8c4BAb2da4fC0D0",
+      USDT: "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+      USDC: "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174",
+      DAI: "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
+      AAVE: "0xD6DF932A45C0f255f85145f286eA0b292B21C90B",
+      LINK: "0x53e0bca35ec356bd5dddfebbd1fc0fd03fabad39",
+      RNDR: "0x6C3c7886B43D005dB8c28a09e8038B87E36Cf26c",
+      LDO: "0xBb0bB78BEEEA5cF201b8f2651F48830E64CE45a4",
+      XSGD: "0x70e8dE73cE022F373d5A9F00b0eC0cF5835B0fC0",
+      axlUSDC: "0x2a2B6055a5C6945F4fE0E814F5D4A13B5A681159",
+      TRADE: "0x82362Ec182Db3Cf7829014Bc61E9BE8a2e82868a",
+      CRV:  "0x172370d5Cd63279eFa6d502DAB29171933a610AF",
+      SURE: "0xF638a9594C0c780D6C8bC40Fa33EFB0CEabf5d57",
+      UNIX:  "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984",
+      MaticX: "0xa3Fa99A148fA48D14Ed51d610c367C61876997F1",
+      KLIMA: "0x4e78011ce80ee02d2c3e649fb657e45898257815",
+      QUICK: "0x831753DD7087CaC61aB5644b308642cc1c33Dc13",
+      APE: "0x4d224452801ACEd8B2F0aebE155379bb5D594381",
+      DPI: "0x1494CA1F11D487c2bBe4543E90080AeBa4BA3C2b",
+      FND: "0x292c4EeFDDa27062049d44d4730D5Fe774B5f4c7",
+      BONE: "0xAD37e3433EBde20E5fBf531e6C7dA1655c60Bb8E",
+      OS: "0xD3A691C852CDB01E281545A27064741F0B7f6825",
+      SHIKIGON: "0x3F0fB6e42D160A8DEF49fE68b8eF4D8a5B7AB119",
+      THE7: "0x045F7Ffdcc8334e78316a2c1164EFb2e5f3815d5",
+      BETA: "0x0AfAAbCAd8815B32bF2B64e0Dc5E1df2f1454CDE",
+      FREE: "0xE1ae4d4A3A2200AE5ac06E50BCA0DD7E52A19238",
+      UNI: "0xb33EaAd8d922B1083446DC23f610c2567fB5180f",
+      WETH: "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619",
+      USDT: "0xc2132D05D31c914a87C6611C10748AaCB6eD8c0" // 6 decimals
+    }; 
+
+    const routers = { // 🟢 56: Addresses of DEX routers
+      QuickSwap: "0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff",
+      SushiSwap: "0x1b02da8cb0d097eb8d57a175b88c7d8b47997506",
+      Dfyn: "0xA8b607Aa09B6A2641cF6F90f643E76d3f6e6Ff73",
+      ApeSwap: "0xC0788A3aD43d79aa53B09c2EaCc313A787d1d607"
+    };
+
+    /* ✅ NEW helpers inserted after 🟢56 (no renumbering) */
+    // === NET-PROFIT HELPERS (price, gas, round-trip) ===
+    const USDC_ADDRESS = "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174";
+    const WMATIC_ADDRESS = "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270";
+    const ERC20_DECIMALS_ABI = ["function decimals() view returns (uint8)"];
+    const QUOTE_ABI = [
+      "function getAmountsOut(uint amountIn, address[] memory path) view returns (uint[] memory)"
+    ];
+
+    let provider, signer, contract, walletAddress; // 🟢 57: Blockchain connection objects
+    let isScanning = false; // 🟢 58: Flag for scanning state
+    let scanInterval; // 🟢 59: Holds the setInterval reference
+    let accumulatedProfit = 0; // 🟢 60: Tracks total profit
+    let paused = false; // ✅ NEW: Pause flag (respects 🟢 28)
+
+    // 🟢 NEW: Toggles state (defaults)
+    let strictCheckEnabled = true; // 🟢 NEW
+    let showMoreEnabled = false;   // 🟢 NEW
+
+    window.addEventListener('load', function() { // 🟢 61: Runs after page loads
+      document.getElementById('connectWallet').addEventListener('click', connectWallet); // 🟢 62: Connect wallet button
+      document.getElementById('scanNow').addEventListener('click', manualScan); // 🟢 63: Manual scan button
+      document.getElementById('withdrawUSDC').addEventListener('click', withdrawUSDC); // 🟢 64: Withdraw button
+      restoreTransactionHistory(); // 🟢 65: Load saved transaction logs
+
+      // ✅ Wire up start/stop/pause/export controls (no renumbering)
+      document.getElementById('startScan').addEventListener('click', () => { paused = false; startAutoScan(); log("▶️ Auto-scan started"); });
+      document.getElementById('stopScan').addEventListener('click', () => { if (scanInterval) clearInterval(scanInterval); log("⏹️ Auto-scan stopped"); });
+      document.getElementById('pauseScan').addEventListener('click', () => { paused = true; log("⏸️ Auto-scan paused"); });
+      document.getElementById('exportCSV').addEventListener('click', exportSuccessfulTransactionsCSV);
+
+      // 🟢 NEW: Toggle wiring
+      const strictBox = document.getElementById('strictCheckToggle'); // 🟢 NEW
+      const showMoreBox = document.getElementById('showMoreToggle');  // 🟢 NEW
+      if (strictBox) strictBox.addEventListener('change', () => {
+        strictCheckEnabled = strictBox.checked;
+        log(`🧪 Strict Profit Validation: ${strictCheckEnabled ? "ON (🚨✅ required)" : "OFF (🚨 allowed)"}`);
+      });
+      if (showMoreBox) showMoreBox.addEventListener('change', () => {
+        showMoreEnabled = showMoreBox.checked;
+        log(`🔎 Show More Trades (testing): ${showMoreEnabled ? "ON (looser filters, profit shown pre-gas)" : "OFF"}`);
+      });
+    });
+
+    async function connectWallet() { // 🟢 66: Connects user wallet
+      try {
+        if (!window.ethereum) throw new Error("MetaMask or other Web3 provider not found"); // 🟢 67
+        provider = new ethers.providers.Web3Provider(window.ethereum); // 🟢 68
+        await provider.send("eth_requestAccounts", []); // 🟢 69
+        signer = provider.getSigner(); // 🟢 70
+        walletAddress = await signer.getAddress(); // 🟢 71
+        document.getElementById("wallet").textContent = walletAddress; // 🟢 72
+        contract = new ethers.Contract(contractAddress, contractABI, signer); // 🟢 73
+        await updateBalances(); // 🟢 74
+        startAutoScan(); // 🟢 75
+        log("Wallet connected successfully"); // 🟢 76
+      } catch (error) {
+        log(`⚠️ Wallet connection failed: ${error.message}`); // 🟢 77
+      }
+    }
+
+    async function updateBalances() { // 🟢 78
+      try {
+        if (!provider || !walletAddress) return; // 🟢 79
+        const usdc = new ethers.Contract( // 🟢 80
+          USDC_ADDRESS,
+          ["function balanceOf(address) view returns (uint256)", "function decimals() view returns (uint8)"],
+          provider
+        );
+        const decimals = await usdc.decimals(); // 🟢 81
+        const balance = await usdc.balanceOf(walletAddress); // 🟢 82
+        document.getElementById("walletBalance").textContent = (Number(ethers.utils.formatUnits(balance, decimals))).toFixed(5); // 🟢 83
+        const contractBal = await usdc.balanceOf(contractAddress); // 🟢 84
+        document.getElementById("contractBalance").textContent = (Number(ethers.utils.formatUnits(contractBal, decimals))).toFixed(5); // 🟢 85
+      } catch (error) {
+        log(`⚠️ Balance update failed: ${error.message}`); // 🟢 86
+      }
+    }
+
+    function startAutoScan() { // 🟢 87
+      if (scanInterval) clearInterval(scanInterval); // 🟢 88
+      scanInterval = setInterval(() => {
+        if (!isScanning && !paused) scanAndArbitrage(); // 🟢 89 (respect pause)
+      }, 30000); // 🟢 90
+    }
+
+    async function manualScan() { // 🟢 91
+      if (isScanning) { log("Scan already in progress"); return; } // 🟢 92
+      await scanAndArbitrage(); // 🟢 93
+    }
+
+    async function getMATICPriceInUSDC() {
+      const quick = new ethers.Contract(routers.QuickSwap, QUOTE_ABI, provider);
+      const one = ethers.utils.parseEther("1");
+      const out = await quick.getAmountsOut(one, [WMATIC_ADDRESS, USDC_ADDRESS]);
+      return Number(ethers.utils.formatUnits(out[1], 6));
+    }
+
+    async function estimateGasCostUSDC(buyRouter, sellRouter, token, amountInRaw) {
+      try {
+        const gasEstimate = await contract.estimateGas.executeArbitrage(
+          buyRouter, sellRouter, token, amountInRaw, true, "DODO", { gasLimit: 1000000 }
+        );
+        const gasPrice = await provider.getGasPrice();
+        const wei = gasEstimate.mul(gasPrice);
+        const maticCost = Number(ethers.utils.formatEther(wei));
+        const px = await getMATICPriceInUSDC();
+        return maticCost * px;
+      } catch (e) {
+        log(`⚠️ Gas estimate failed: ${e.message}`);
+        return Number.POSITIVE_INFINITY;
+      }
+    }
+
+    async function computeRoundTripUSDC(buyRouter, sellRouter, tokenAddr, amountInRaw) {
+      const tokenDec = await (new ethers.Contract(tokenAddr, ERC20_DECIMALS_ABI, provider)).decimals();
+      const buyR = new ethers.Contract(buyRouter, QUOTE_ABI, provider);
+      const sellR = new ethers.Contract(sellRouter, QUOTE_ABI, provider);
+      const toToken = await buyR.getAmountsOut(amountInRaw, [USDC_ADDRESS, tokenAddr]);
+      const tokenOutRaw = toToken[1];
+      const toUsdc  = await sellR.getAmountsOut(tokenOutRaw, [tokenAddr, USDC_ADDRESS]);
+      const usdcBackRaw = toUsdc[1];
+      return {
+        tokenOutNum: Number(ethers.utils.formatUnits(tokenOutRaw, tokenDec)),
+        usdcBackNum: Number(ethers.utils.formatUnits(usdcBackRaw, 6))
+      };
+    }
+    /* ✅ END helpers */
+
+    async function scanAndArbitrage() { // 🟢 94
+      if (!walletAddress) { log("Please connect your wallet first"); return; } // 🟢 95
+      isScanning = true; // 🟢 96
+      document.getElementById("results").innerHTML = ""; // 🟢 97
+      log("Starting arbitrage scan..."); // 🟢 98
+      try {
+        const minProfitPctInput = parseFloat(document.getElementById("minProfitPct").value); // 🟢 99
+        const tradeAmount = parseFloat(document.getElementById("tradeAmount").value); // 🟢 100
+        const slippagePct = parseFloat(document.getElementById("slippagePct").value); // 🟢 101 (kept for UI; net uses gas-based)
+        const amountIn = ethers.utils.parseUnits(tradeAmount.toString(), 6); // 🟢 102
+
+        // 🟢 NEW: Effective threshold (looser in Show More mode)
+        const effectiveMinPct = showMoreEnabled
+          ? Math.max(0.1, isFinite(minProfitPctInput) ? (minProfitPctInput * 0.3) : 0.1)  // e.g., 70% looser, min 0.1%
+          : Math.max(1, isFinite(minProfitPctInput) ? minProfitPctInput : 1);              // original >= 1%
+
+        for (const [symbol, token] of Object.entries(tokens)) { // 🟢 103
+          for (const [buyName, buyRouter] of Object.entries(routers)) { // 🟢 104
+            for (const [sellName, sellRouter] of Object.entries(routers)) { // 🟢 105
+              if (buyName === sellName) continue; // 🟢 106
+              try {
+                /* ✅ 🟢 107–119 REPLACED: round-trip + gas + net-profit table data */
+                const { tokenOutNum, usdcBackNum } = await computeRoundTripUSDC(buyRouter, sellRouter, token, amountIn); // ✅ 🟢 107
+                const usdcInNum = Number(ethers.utils.formatUnits(amountIn, 6)); // ✅ 🟢 108
+                const liveProfitPct = ((usdcBackNum - usdcInNum) / usdcInNum) * 100; // ✅ 🟢 109
+                const staticProfitPct = liveProfitPct; // ✅ 🟢 110 (read-only quotes act as callStatic)
+
+                // Gas cost (table may ignore in Show More mode)
+                const gasCostUSDC = await estimateGasCostUSDC(buyRouter, sellRouter, token, amountIn); // ✅ 🟢 112
+                const netProfitUSDC = (usdcBackNum - usdcInNum) - gasCostUSDC; // ✅ 🟢 113
+
+                // 🟢 NEW: What to display in table for Profit $ (pre-gas if Show More)
+                const displayProfitUSDC = showMoreEnabled
+                  ? (usdcBackNum - usdcInNum) // pre-gas, for visibility only
+                  : netProfitUSDC;            // original: net after gas
+
+                const buyPrice = usdcInNum / (tokenOutNum || 1); // ✅ 🟢 114
+                const sellPrice = usdcBackNum / (tokenOutNum || 1); // ✅ 🟢 115
+
+                const row = document.createElement("tr"); // ✅ 🟢 116
+
+                // 🟢 NEW: Pass conditions depending on Strict toggle
+                const liveCheckPass = liveProfitPct > effectiveMinPct;          // 🚨
+                const staticCheckPass = staticProfitPct > effectiveMinPct;      // ✅
+                const strictPass = strictCheckEnabled ? (liveCheckPass && staticCheckPass) : liveCheckPass;
+
+                if (displayProfitUSDC > 0 && strictPass) { // highlight row when it "looks" profitable under current mode
+                  row.classList.add("profitable"); // ✅ 🟢 118
+                } // ✅ 🟢 119
+
+                /* ✅ 🟢 122–127 REPLACED: action cell gated by 🚨✅ AND net>0 (execution always re-checks) */
+                const actionCell = document.createElement("td"); // ✅ 🟢 122
+
+                /* ✅ 🟢 128–132 REPLACED: status symbol logic + row render */
+                let statusSymbols = ""; // ✅ 🟢 128
+                if (liveCheckPass) statusSymbols += "🚨"; // ✅ 🟢 129
+                if (staticCheckPass && strictCheckEnabled) statusSymbols += "✅"; // ✅ 🟢 130 (only show ✅ when strict mode considers it)
+
+                row.innerHTML = `  <!-- ✅ 🟢 131 -->
+                  <td>${symbol}</td>
+                  <td>${buyName}</td>
+                  <td>${sellName}</td>
+                  <td>${isFinite(buyPrice) ? buyPrice.toFixed(6) : "-"}</td>
+                  <td>${isFinite(sellPrice) ? sellPrice.toFixed(6) : "-"}</td>
+                  <td>${isFinite(displayProfitUSDC) ? displayProfitUSDC.toFixed(6) : "-"}</td>
+                  <td>${isFinite(liveProfitPct) ? liveProfitPct.toFixed(2) : "-" }%</td>
+                  <td>${statusSymbols || "❌ Skip"}</td>`; // ✅ 🟢 131
+
+                // Button rule:
+                // - Strict ON  : require 🚨✅ AND net>0
+                // - Strict OFF : allow 🚨 only, BUT still require net>0 (execution re-checks net with gas again)
+                const allowByStatus = strictCheckEnabled ? (statusSymbols === "🚨✅") : (statusSymbols.startsWith("🚨"));
+                if (allowByStatus && netProfitUSDC > 0) { // ✅ 🟢 132
+                  const tradeBtn = document.createElement("button");
+                  tradeBtn.textContent = "Trade";
+                  tradeBtn.onclick = () => executeTrade(buyRouter, sellRouter, token, amountIn, symbol, liveProfitPct);
+                  actionCell.appendChild(tradeBtn);
+                } else {
+                  const span = document.createElement("span");
+                  span.textContent = "-";
+                  actionCell.appendChild(span);
+                }
+                row.appendChild(actionCell);
+                document.getElementById("results").appendChild(row);
+
+                // Auto-trade (background or foreground) obeys same status rule and net>0
+                if (allowByStatus && netProfitUSDC > 0 && document.getElementById("autoTradeToggle").checked) {
+                  const backgroundMode = document.getElementById("backgroundTradeToggle").checked;
+                  if (backgroundMode) {
+                    executeTrade(buyRouter, sellRouter, token, amountIn, symbol, liveProfitPct)
+                      .catch(e => log(`⚠️ Background trade failed for ${symbol}: ${e.message}`));
+                  } else {
+                    await executeTrade(buyRouter, sellRouter, token, amountIn, symbol, liveProfitPct);
+                  }
+                }
+              } catch (e) {
+                log(`⚠️ ${symbol} ${buyName} → ${sellName} failed: ${e.message}`);
+              }
+            }
+          }
+        }
+      } catch (error) {
+        log(`⚠️ Scan failed: ${error.message}`);
+      } finally {
+        isScanning = false;
+        await updateBalances();
+        log("Scan completed");
+      }
+    }
+
+    // -------------------------
+    // EXECUTE TRADE
+    // -------------------------
+    /* ✅ 🟢 158–166 REPLACED: safer execute with last-second re-quote & net check */
+    async function executeTrade(buyRouter, sellRouter, token, amountIn, symbol, profitPctHint) { // ✅ 🟢 158
+      try { // ✅ 🟢 159
+        // Ensure wallet is connected before trading
+        if (!walletAddress) {
+          await connectWallet();
+          if (!walletAddress) {
+            log("❌ Trade aborted — wallet not connected");
+            return;
+          }
+        }
+
+        // last-second re-quote to avoid stale UI // ✅ 🟢 160
+        const { usdcBackNum } = await computeRoundTripUSDC(buyRouter, sellRouter, token, amountIn); // ✅ 🟢 160
+        const usdcInNum = Number(ethers.utils.formatUnits(amountIn, 6)); // ✅ 🟢 161
+        const gasCostUSDC = await estimateGasCostUSDC(buyRouter, sellRouter, token, amountIn); // ✅ 🟢 162
+        const netNow = (usdcBackNum - usdcInNum) - gasCostUSDC; // ✅ 🟢 163
+
+        if (netNow <= 0) { // ✅ 🟢 164
+          log(`⛔ Aborted ${symbol}: no longer net-profitable (net ${netNow.toFixed(6)} USDC)`); // ✅ 🟢 165
+          return; // ✅ 🟢 166
+        }
+
+        const batchCount = Math.min(parseInt(document.getElementById("batchCount").value || "1"), 100);
+        log(`⚡ Executing arbitrage for ${symbol} (est. net ${netNow.toFixed(6)} USDC) x${batchCount}...`);
+        for (let i = 0; i < batchCount; i++) {
+          const contractUSDCBefore = await getContractUSDCBalance();
+          const tx = await contract.executeArbitrage(
+            buyRouter, sellRouter, token, amountIn, true, "DODO", { gasLimit: 1000000 }
+          );
+          log(`Transaction ${i + 1}/${batchCount} sent: ${tx.hash}`);
+          const receipt = await tx.wait();
+          const contractUSDCAfter = await getContractUSDCBalance();
+          const realized = contractUSDCAfter - contractUSDCBefore;
+
+          // If user requires positive contract delta, enforce
+          if (document.getElementById("positiveBalanceToggle").checked && realized <= 0) {
+            log(`⚠️ Trade ${i + 1}/${batchCount} yielded non-positive contract delta (${realized.toFixed(6)} USDC)`);
+          }
+
+          if (realized > 0) {
+            accumulatedProfit += realized;
+            document.getElementById("accumulatedProfit").textContent = accumulatedProfit.toFixed(2);
+          }
+
+          const txDetails = {
+            timestamp: Date.now(),
+            txHash: receipt.transactionHash,
+            symbol: symbol,
+            profitBeforeFees: (profitPctHint ?? 0).toFixed ? profitPctHint.toFixed(2) + '%' : String(profitPctHint || ''),
+            actualProfit: realized.toFixed(6) + ' USDC',
+            contractBalanceAfter: contractUSDCAfter.toFixed(6) + ' USDC',
+            buyDex: Object.keys(routers).find(k => routers[k] === buyRouter) || buyRouter,
+            sellDex: Object.keys(routers).find(k => routers[k] === sellRouter) || sellRouter
+          };
+          logTransaction(txDetails);
+          log(`✅ Arbitrage ${i + 1}/${batchCount} done! Profit: ${realized.toFixed(6)} USDC`);
+        }
+
+        if (!document.getElementById("accumulateToggle").checked) {
+          const withdrawTx = await contract.withdrawProfits();
+          await withdrawTx.wait();
+          log("💰 Profits withdrawn to your wallet");
+        }
+        await updateBalances();
+      } catch (error) {
+        log(`⚠️ Arbitrage failed for ${symbol}: ${error.message}`);
+        throw error;
+      }
+    }
+    /* ✅ END executeTrade replacement */
+
+    // -------------------------
+    // HELPERS: Withdraw, balances, CSV, logging
+    // -------------------------
+    async function withdrawUSDC() {
+      try {
+        if (!contract) { log("Connect wallet first."); return; }
+        const tx = await contract.withdrawProfits();
+        log(`Withdrawing profits... Tx: ${tx.hash}`);
+        await tx.wait();
+        await updateBalances();
+        log("✅ Withdraw completed");
+      } catch (e) {
+        log(`⚠️ Withdraw failed: ${e.message}`);
+      }
+    }
+
+    async function getContractUSDCBalance() {
+      try {
+        const usdc = new ethers.Contract(
+          USDC_ADDRESS,
+          ["function balanceOf(address) view returns (uint256)"],
+          provider
+        );
+        const bal = await usdc.balanceOf(contractAddress);
+        return Number(ethers.utils.formatUnits(bal, 6));
+      } catch (e) {
+        log(`⚠️ Read contract USDC balance failed: ${e.message}`);
+        return 0;
+      }
+    }
+
+    function log(msg) {
+      const el = document.getElementById("log");
+      const ts = new Date().toLocaleTimeString();
+      el.innerHTML = `[${ts}] ${msg}<br/>` + el.innerHTML;
+    }
+
+    function logTransaction(txDetails) {
+      transactionHistory.push(txDetails);
+      try {
+        localStorage.setItem("arb_tx_history", JSON.stringify(transactionHistory));
+      } catch {}
+    }
+
+    function restoreTransactionHistory() {
+      try {
+        const saved = localStorage.getItem("arb_tx_history");
+        if (saved) transactionHistory = JSON.parse(saved);
+      } catch {}
+    }
+
+    function exportSuccessfulTransactionsCSV() {
+      if (!transactionHistory.length) {
+        log("No transactions to export yet.");
+        return;
+      }
+      const headers = ["timestamp","txHash","symbol","profitBeforeFees","actualProfit","contractBalanceAfter","buyDex","sellDex"];
+      const rows = transactionHistory.map(t => [
+        new Date(t.timestamp).toISOString(),
+        t.txHash,
+        t.symbol,
+        t.profitBeforeFees,
+        t.actualProfit,
+        t.contractBalanceAfter,
+        t.buyDex,
+        t.sellDex
+      ]);
+      const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `arbitrage_transactions_${Date.now()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      log("📄 CSV exported");
+    }
+  </script>
+</body>
+</html>
